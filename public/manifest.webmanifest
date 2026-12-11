@@ -1,0 +1,10 @@
+{
+  "name": "Jalopy Jump",
+  "short_name": "Jalopy Jump",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b1f3b",
+  "theme_color": "#1b1f3b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

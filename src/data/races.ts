@@ -19,6 +19,9 @@ export const RIVALS: Rival[] = [
   { name: 'Zoom Zoom', style: 'muscle', color: '#3a86ff', accent: '#bde0fe' },
   { name: 'Pip', style: 'van', color: '#ff70a6', accent: '#ffd670' },
   { name: 'Maverick', style: 'rocket', color: '#ffd60a', accent: '#003566' },
+  { name: 'Cabbie Carl', style: 'taxi', color: '#fb8500', accent: '#1a1a22' },
+  { name: 'Sprinkles', style: 'icecream', color: '#bde0fe', accent: '#5e60ce' },
+  { name: 'Officer Dot', style: 'police', color: '#dee2e6', accent: '#6a040f' },
 ];
 
 export const placeName = (p: number) => (p === 1 ? '1st' : p === 2 ? '2nd' : p === 3 ? '3rd' : `${p}th`);

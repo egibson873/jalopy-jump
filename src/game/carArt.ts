@@ -163,6 +163,82 @@ export function drawCar(ctx: CanvasRenderingContext2D, look: CarLook, spin: numb
       ctx.beginPath(); ctx.moveTo(-50, -20); ctx.lineTo(50, -18); ctx.lineTo(48, -14); ctx.lineTo(-50, -15); ctx.fill();
       break;
     }
+    case 'taxi': {
+      poly(ctx, [-56, -8, -56, -27, -30, -29, -19, -46, 17, -46, 29, -29, 56, -26, 56, -8], color);
+      poly(ctx, [-15, -43, -1, -43, -1, -30, -24, -30], GLASS, false);
+      poly(ctx, [3, -43, 14, -43, 23, -30, 3, -30], GLASS, false);
+      driver(ctx, 11, -35);
+      // roof sign
+      rrect(ctx, -12, -54, 22, 8, 2, '#fff3b0');
+      ctx.fillStyle = OUT;
+      ctx.font = 'bold 6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('TAXI', -1, -48);
+      // checker stripe
+      for (let i = 0; i < 14; i++) {
+        ctx.fillStyle = i % 2 ? accent : '#ffffff';
+        ctx.fillRect(-55 + i * 8, -21, 8, 4);
+        ctx.fillStyle = i % 2 ? '#ffffff' : accent;
+        ctx.fillRect(-55 + i * 8, -17, 8, 4);
+      }
+      fender(ctx, -34, color); fender(ctx, 34, color);
+      circle(ctx, 52, -20, 3.5, '#ffe680', true);
+      rrect(ctx, -58, -25, 4, 7, 1, '#ff5555', false);
+      break;
+    }
+    case 'icecream': {
+      // cab
+      poly(ctx, [30, -6, 30, -40, 44, -40, 58, -22, 58, -6], color);
+      poly(ctx, [36, -36, 43, -36, 53, -23, 36, -23], GLASS, false);
+      driver(ctx, 42, -28);
+      // box
+      rrect(ctx, -57, -50, 92, 44, 8, '#fff8f0');
+      rrect(ctx, -46, -42, 40, 16, 3, '#5a3e36', false);
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = i % 2 ? '#ffffff' : accent;
+        ctx.fillRect(-48 + i * 8.8, -45, 8.8, 6);
+      }
+      ctx.fillStyle = color;
+      ctx.fillRect(-56, -20, 90, 10);
+      const sprinkles = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93'];
+      for (let i = 0; i < 9; i++) {
+        ctx.fillStyle = sprinkles[i % 5];
+        ctx.fillRect(-50 + i * 9.5, -17 + (i % 2) * 3, 4, 1.8);
+      }
+      // giant cone on the roof
+      ctx.lineWidth = 2;
+      circle(ctx, 12, -62, 8, color, true);
+      poly(ctx, [4, -60, 20, -60, 12, -48], '#e9b872');
+      circle(ctx, 12, -71, 2.5, '#e63946', true);
+      ctx.lineWidth = 2.5;
+      circle(ctx, 54, -14, 3.5, '#ffe680', true);
+      break;
+    }
+    case 'police': {
+      poly(ctx, [-57, -8, -57, -26, -30, -29, -18, -44, 14, -44, 28, -29, 57, -24, 57, -8], color);
+      ctx.fillStyle = accent;
+      ctx.fillRect(-56, -14, 112, 6);
+      ctx.fillRect(-26, -27, 50, 19);
+      poly(ctx, [-14, -41, -2, -41, -2, -30, -23, -30], GLASS, false);
+      poly(ctx, [2, -41, 12, -41, 22, -30, 2, -30], GLASS, false);
+      driver(ctx, 8, -34);
+      // gold star badge
+      ctx.fillStyle = '#ffd60a';
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 2.6 : 6;
+        ctx.lineTo(-2 + Math.cos(a) * r, -19 + Math.sin(a) * r);
+      }
+      ctx.closePath(); ctx.fill();
+      // flashing light bar
+      const on = Math.floor(performance.now() / 180) % 2 === 0;
+      rrect(ctx, -16, -51, 12, 7, 2, on ? '#ff1f3d' : '#7a1020');
+      rrect(ctx, -2, -51, 12, 7, 2, on ? '#1f3a7a' : '#2f8cff');
+      fender(ctx, -34, accent); fender(ctx, 34, accent);
+      circle(ctx, 53, -18, 3.5, '#ffe680', true);
+      rrect(ctx, -59, -24, 4, 7, 1, '#ff5555', false);
+      break;
+    }
   }
   drawWheel(ctx, -34, 0, spin);
   drawWheel(ctx, 34, 0, spin);

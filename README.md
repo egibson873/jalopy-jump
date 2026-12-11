@@ -2,7 +2,7 @@
 
 A 2D one-button physics car game built for tablets. It's written in **TypeScript + HTML5 Canvas**, bundled with **Vite**, and has no other runtime dependencies.
 
-**Play online:** https://egibson873.github.io/jalopy-jump/ (on a tablet, use "Add to Home Screen" to get a full-screen app). Every push to  rebuilds and republishes it through GitHub Actions.
+**Play online:** https://egibson873.github.io/jalopy-jump/ (on a tablet, use "Add to Home Screen" to get a full-screen app). Every push to `main` rebuilds and republishes it through GitHub Actions.
 
 ## Controls
 - **Hold anywhere on the screen** (or Space / ↑ / → / W / D) to press the gas.

@@ -239,6 +239,99 @@ export function drawCar(ctx: CanvasRenderingContext2D, look: CarLook, spin: numb
       rrect(ctx, -59, -24, 4, 7, 1, '#ff5555', false);
       break;
     }
+    case 'firetruck': {
+      // ladder on top
+      ctx.strokeStyle = '#e9ecef'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-56, -49); ctx.lineTo(20, -55); ctx.moveTo(-56, -56); ctx.lineTo(20, -62);
+      for (let i = 0; i < 7; i++) { ctx.moveTo(-50 + i * 11, -49.5 - i * 0.9); ctx.lineTo(-50 + i * 11, -56.5 - i * 0.9); }
+      ctx.stroke();
+      ctx.strokeStyle = OUT; ctx.lineWidth = 2.5;
+      rrect(ctx, -58, -44, 80, 38, 4, color);
+      poly(ctx, [20, -6, 20, -48, 46, -48, 57, -27, 57, -6], color);
+      poly(ctx, [25, -44, 44, -44, 52, -28, 25, -28], GLASS, false);
+      driver(ctx, 34, -33);
+      ctx.fillStyle = accent; ctx.fillRect(-57, -22, 113, 5);
+      rrect(ctx, -50, -40, 20, 14, 2, '#adb5bd'); rrect(ctx, -26, -40, 20, 14, 2, '#adb5bd');
+      circle(ctx, 8, -32, 8, '#f1faee', true); circle(ctx, 8, -32, 4, color);
+      const lit = Math.floor(performance.now() / 160) % 2 === 0;
+      rrect(ctx, 26, -55, 14, 7, 3, lit ? '#48cae4' : '#023e8a');
+      fender(ctx, -34, '#9d0208'); fender(ctx, 34, '#9d0208');
+      circle(ctx, 53, -17, 3.5, '#ffe680', true);
+      break;
+    }
+    case 'hotrod': {
+      // open engine with pipes
+      rrect(ctx, 14, -38, 24, 14, 2, '#adb5bd');
+      for (let i = 0; i < 3; i++) rrect(ctx, 16 + i * 7, -46, 5, 9, 1, '#e9ecef');
+      poly(ctx, [-30, -24, -25, -50, 4, -50, 10, -24], color);
+      poly(ctx, [-21, -28, -18, -45, 0, -45, 4, -28], GLASS, false);
+      driver(ctx, -8, -35);
+      poly(ctx, [-56, -27, 8, -27, 58, -22, 60, -9, -56, -9], color);
+      // painted flames
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.moveTo(59, -20); ctx.lineTo(20, -23); ctx.lineTo(34, -19); ctx.lineTo(-14, -21); ctx.lineTo(22, -15); ctx.lineTo(-6, -13); ctx.lineTo(59, -10); ctx.fill();
+      ctx.fillStyle = '#ffd60a';
+      ctx.beginPath(); ctx.moveTo(59, -18); ctx.lineTo(34, -18.5); ctx.lineTo(42, -16); ctx.lineTo(18, -15); ctx.lineTo(59, -12); ctx.fill();
+      ctx.strokeStyle = '#ced4da'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(14, -10); ctx.lineTo(-58, -10); ctx.stroke();
+      ctx.strokeStyle = OUT; ctx.lineWidth = 2.5;
+      circle(ctx, 57, -22, 4, '#ffe680', true);
+      break;
+    }
+    case 'monster': {
+      ctx.strokeStyle = '#555b66'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-34, -6); ctx.lineTo(-16, -28); ctx.moveTo(34, -6); ctx.lineTo(16, -28); ctx.stroke();
+      ctx.strokeStyle = OUT; ctx.lineWidth = 2.5;
+      poly(ctx, [-56, -28, -58, -44, -14, -46, -8, -62, 20, -62, 32, -46, 58, -42, 58, -28], color);
+      poly(ctx, [-5, -47, -2, -58, 17, -58, 25, -47], GLASS, false);
+      driver(ctx, 9, -51);
+      // zigzag stripe
+      ctx.strokeStyle = accent; ctx.lineWidth = 4;
+      ctx.beginPath(); for (let i = 0; i < 13; i++) ctx.lineTo(-52 + i * 8.6, i % 2 ? -40 : -33); ctx.stroke();
+      ctx.strokeStyle = OUT; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-18, -46); ctx.lineTo(-18, -64); ctx.lineTo(-8, -64); ctx.stroke();
+      ctx.lineWidth = 2.5;
+      for (const x of [-16, -9]) circle(ctx, x, -67, 3.5, '#ffe680', true);
+      circle(ctx, 54, -36, 4, '#ffe680', true);
+      // oversized wheels: raised so the bottoms still touch the ground
+      drawWheel(ctx, -35, -7, spin * 0.7, 22);
+      drawWheel(ctx, 35, -7, spin * 0.7, 22);
+      ctx.restore();
+      return;
+    }
+    case 'dino': {
+      // spikes, tail, body and a chomping head
+      const jaw = flame ? 4 + Math.abs(Math.sin(performance.now() / 90)) * 5 : 3;
+      for (let i = 0; i < 5; i++) poly(ctx, [-44 + i * 13, -33 - i * 1.5, -38 + i * 13, -47 - i * 2, -31 + i * 13, -35 - i * 1.5], accent);
+      poly(ctx, [-70, -36, -46, -34, 14, -40, 24, -58, 36, -62, 40, -30, 50, -22, 48, -7, -52, -7, -56, -22], color);
+      poly(ctx, [34, -42, 62, -42 + jaw, 56, -35 + jaw, 34, -32], color);
+      poly(ctx, [28, -62, 58, -58, 66, -46, 32, -42], color);
+      ctx.fillStyle = '#fff';
+      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(42 + i * 6, -44); ctx.lineTo(45 + i * 6, -38); ctx.lineTo(48 + i * 6, -45); ctx.fill(); }
+      circle(ctx, 40, -54, 5, '#fff', true); circle(ctx, 42, -54, 2.2, OUT);
+      circle(ctx, 60, -53, 1.5, OUT);
+      ctx.beginPath(); ctx.ellipse(-4, -36, 15, 13, 0, Math.PI, 0); ctx.closePath(); ctx.fillStyle = GLASS; ctx.fill(); ctx.stroke();
+      driver(ctx, -4, -38);
+      poly(ctx, [-44, -9, -36, -20, 34, -20, 42, -9], '#d8f3a8', false);
+      for (const [x, y] of [[-28, -27], [12, -28], [30, -30]]) circle(ctx, x, y, 3.2, '#1f7a4d');
+      break;
+    }
+    case 'ufo': {
+      const now = performance.now() / 200;
+      // glow under the saucer
+      ctx.fillStyle = 'rgba(0,245,212,0.25)';
+      ctx.beginPath(); ctx.ellipse(0, -6, 50, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -30, 26, Math.PI, 0); ctx.closePath(); ctx.fillStyle = 'rgba(168,220,255,0.85)'; ctx.fill(); ctx.stroke();
+      // little green driver
+      circle(ctx, 0, -40, 8, '#80ed99', true);
+      ctx.fillStyle = OUT;
+      ctx.beginPath(); ctx.ellipse(-2, -41, 2, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(4, -41, 2, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -22, 62, 14, 0, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -28, 40, 6, 0, 0, Math.PI * 2); ctx.fillStyle = '#e7ebff'; ctx.fill();
+      for (let i = 0; i < 7; i++) circle(ctx, -48 + i * 16, -19 + (i % 6 ? 2 : 0), 3.4, ['#ffd60a', accent, '#ff5d8f'][Math.floor(now + i) % 3]);
+      break;
+    }
   }
   drawWheel(ctx, -34, 0, spin);
   drawWheel(ctx, 34, 0, spin);

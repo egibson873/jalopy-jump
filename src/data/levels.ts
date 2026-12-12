@@ -9,8 +9,15 @@ const NAMES = [
   'Frosty Road', 'Ice Jumper', 'Avalanche',
   'Neon Nights', 'Moon Hopper', 'Starlight Sprint',
   'Hot Rocks', 'Lava Leap', 'Volcano Run',
+  'Vine Valley', 'Monkey Business', 'Temple Run-Up',
+  'Rooftop Rush', 'Skyline Skip', 'Downtown Drop',
+  'Moon Bounce', 'Asteroid Alley', 'Black Hole Boogie',
 ];
-const THEMES: ThemeId[] = ['meadow', 'desert', 'snow', 'night', 'lava'];
+const THEMES: ThemeId[] = ['meadow', 'desert', 'snow', 'night', 'lava', 'jungle', 'city', 'galaxy'];
+/** Worlds 6-8 open early (after level 3) so new drivers can visit them; their first levels are gentler. */
+export const EARLY_WORLD_FROM = 16;
+const LATE_DIFFICULTY = [0.35, 0.5, 0.65, 0.5, 0.65, 0.8, 0.6, 0.8, 1];
+const LATE_FLIPS = [2, 3, 4, 3, 4, 5, 4, 5, 6];
 
 /** Hand-made first level that teaches the controls with signs. */
 function tutorial(b: TrackBuilder) {
@@ -38,14 +45,17 @@ function tutorial(b: TrackBuilder) {
   b.coinsOver(x0 + 60, b.x - 60, 8, 50);
 }
 
+/** Seed nudges from `npm run sim -- --reseed`, for layouts a boosted top car couldn't finish. */
+const RESEED: Record<number, number> = { 12: 1, 24: 1 };
+
 export const LEVELS: LevelDef[] = NAMES.map((name, i) => ({
   id: i + 1,
   name,
   theme: THEMES[Math.floor(i / 3)],
-  seed: 1000 + i * 97,
-  difficulty: Math.min(1, 0.05 + i * 0.068),
-  length: 6500 + i * 800,
-  flipTarget: 1 + Math.floor(i / 3),
+  seed: 1000 + i * 97 + (RESEED[i + 1] ?? 0),
+  difficulty: i < 15 ? Math.min(1, 0.05 + i * 0.068) : LATE_DIFFICULTY[i - 15],
+  length: i < 15 ? 6500 + i * 800 : 14000 + (i - 15) * 1000,
+  flipTarget: i < 15 ? 1 + Math.floor(i / 3) : LATE_FLIPS[i - 15],
   custom: i === 0 ? tutorial : undefined,
 }));
 

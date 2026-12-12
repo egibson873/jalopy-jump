@@ -1,4 +1,4 @@
-import { AIR_DAMP, CarBody, G, PhysStats } from './physics';
+import { AIR_DAMP, CarBody, PhysStats } from './physics';
 import type { Track } from './track';
 import type { Rng } from '../core/rng';
 
@@ -7,7 +7,7 @@ const TAU = Math.PI * 2;
 export function predictLanding(body: CarBody, track: Track) {
   const cx = body.cx, cy = body.cy, vx = body.vx, vy = body.vy;
   for (let t = 0.02; t < 3; t += 0.02) {
-    const x = cx + vx * t, y = cy + vy * t + 0.5 * G * t * t;
+    const x = cx + vx * t, y = cy + vy * t + 0.5 * track.gravity * t * t;
     const sy = track.surfaceY(x);
     if (sy !== null && y + 24 >= sy) return { t, slope: track.slopeAt(x) };
   }

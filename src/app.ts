@@ -1,6 +1,6 @@
 import { Renderer } from './game/render';
 import { Session, RunResult, DriverSpec } from './game/session';
-import { Track } from './game/track';
+import { Track, THEME_IDS } from './game/track';
 import { buildCourse, EndlessGenerator } from './game/generator';
 import { Input } from './core/input';
 import { Audio } from './core/audio';
@@ -10,6 +10,8 @@ import { RACES, RIVALS } from './data/races';
 import { CHALLENGES } from './data/challenges';
 import { carById } from './data/cars';
 import { effectById, EFFECTS } from './data/effects';
+import { POWERUPS, PowerId } from './data/powerups';
+import { physStats } from './data/stats';
 import { save, persist, ratingsFor, addCoins } from './save';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
@@ -17,6 +19,7 @@ import { Hud } from './ui/hud';
 export type Play =
   | { kind: 'level'; id: number }
   | { kind: 'endless' }
+  | { kind: 'chase' }
   | { kind: 'race'; id: string }
   | { kind: 'challenge'; id: string };
 
@@ -40,7 +43,11 @@ export class App {
     this.input.onFirstTouch = () => this.audio.unlock();
     window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
     this.audio.setEnabled(save.sound);
-    this.hud = new Hud(document.getElementById('hud')!, () => this.pause());
+    this.hud = new Hud(document.getElementById('hud')!, () => this.pause(), (id) => this.usePower(id));
+    window.addEventListener('keydown', (e) => {
+      const p = POWERUPS[Number(e.key) - 1];
+      if (p && !e.repeat) this.usePower(p.id);
+    });
     this.ui = new UI(this, document.getElementById('ui')!);
     this.demo = this.makeDemo();
     this.ui.menu();
@@ -50,7 +57,7 @@ export class App {
 
   private makeDemo(): Session {
     const track = new Track();
-    track.theme = 'meadow';
+    track.theme = THEME_IDS[Math.floor(Math.random() * THEME_IDS.length)];
     const seed = Math.floor(Math.random() * 1e6);
     const s = new Session({
       mode: 'demo',
@@ -69,7 +76,7 @@ export class App {
     s.input = this.input.pressed;
     s.update(dt);
     if (s.mode === 'demo') s.track.pruneBefore(s.player.body.cx - 3000);
-    if (this.play?.kind === 'endless' || this.play?.kind === 'challenge') s.track.pruneBefore(s.player.body.cx - 3000);
+    if (this.play?.kind === 'endless' || this.play?.kind === 'chase' || this.play?.kind === 'challenge') s.track.pruneBefore(s.player.body.cx - 3000);
     this.renderer.render(s, dt);
     if (this.session) this.hud.update(this.session, this.input.pressed, this.play);
     requestAnimationFrame((tt) => this.frame(tt));
@@ -96,12 +103,28 @@ export class App {
     this.begin({ kind: 'level', id }, new Session({ mode: 'level', track: buildLevel(def), player: this.you() }));
   }
 
-  startEndless() {
+  /** Random never-ending track full of jumps, sized for the car you're driving. */
+  private wildTrack(startDifficulty: number) {
     const track = new Track();
-    const themes = ['meadow', 'desert', 'snow', 'night', 'lava'] as const;
-    track.theme = themes[Math.floor(Math.random() * themes.length)];
+    track.theme = THEME_IDS[Math.floor(Math.random() * THEME_IDS.length)];
     const seed = Math.floor(Math.random() * 1e9);
-    this.begin({ kind: 'endless' }, new Session({ mode: 'endless', track, endless: new EndlessGenerator(track, seed), player: this.you() }));
+    return { track, endless: new EndlessGenerator(track, seed, startDifficulty, { wild: true }, physStats(ratingsFor(save.car)).topSpeed) };
+  }
+
+  startEndless() {
+    this.begin({ kind: 'endless' }, new Session({ mode: 'endless', ...this.wildTrack(0.35), player: this.you() }));
+  }
+
+  startChase() {
+    this.begin({ kind: 'chase' }, new Session({ mode: 'chase', chase: true, ...this.wildTrack(0.15), player: this.you() }));
+  }
+
+  /** Spend one power-up from the player's stash and switch it on. */
+  usePower(id: PowerId) {
+    const have = save.powerups[id] ?? 0;
+    if (!this.session || have <= 0 || !this.session.usePower(id)) return;
+    save.powerups[id] = have - 1;
+    persist();
   }
 
   startRace(id: string) {
@@ -123,9 +146,9 @@ export class App {
     if (def.endless) {
       track = new Track();
       track.theme = def.course.theme;
-      endless = new EndlessGenerator(track, def.course.seed, def.course.difficulty);
+      endless = new EndlessGenerator(track, def.course.seed, def.course.difficulty, def.course.style);
     } else track = buildCourse(def.course);
-    this.begin({ kind: 'challenge', id }, new Session({ mode: 'challenge', track, endless, player: this.you(), goal: def.goal }));
+    this.begin({ kind: 'challenge', id }, new Session({ mode: 'challenge', track, endless, player: this.you(), goal: def.goal, chase: def.chase }));
   }
 
   retry() {
@@ -133,6 +156,7 @@ export class App {
     if (!p) return this.toMenu();
     if (p.kind === 'level') this.startLevel(p.id);
     else if (p.kind === 'endless') this.startEndless();
+    else if (p.kind === 'chase') this.startChase();
     else if (p.kind === 'race') this.startRace(p.id);
     else this.startChallenge(p.id);
   }
@@ -175,7 +199,8 @@ export class App {
     const reward: Reward = { coins: 0, lines: [] };
     const add = (label: string, n: number) => { if (n > 0) { reward.lines.push([label, n]); reward.coins += n; } };
     add('Coins collected', r.stats.picked);
-    add('Flip bonus', r.stats.coins - r.stats.picked);
+    add('Double coins', r.stats.coins - r.stats.picked - r.stats.flipCoins);
+    add('Flip bonus', r.stats.flipCoins);
     save.totalFlips += r.stats.flips;
 
     if (play.kind === 'level' && r.outcome === 'finish') {
@@ -189,10 +214,14 @@ export class App {
       reward.newBest = !prev || r.score > prev.best;
       save.levels[play.id] = { stars: Math.max(stars, prev?.stars ?? 0), best: Math.max(r.score, prev?.best ?? 0) };
     } else if (play.kind === 'endless') {
-      add('Distance bonus', Math.floor(r.stats.distance / 20));
+      add('Distance (metres ÷ 4)', Math.floor(r.stats.distance / 4));
       reward.newBest = r.stats.distance > save.endlessBest;
       save.endlessBest = Math.max(save.endlessBest, Math.floor(r.stats.distance));
       save.endlessBestScore = Math.max(save.endlessBestScore, r.score);
+    } else if (play.kind === 'chase') {
+      add('Distance (metres ÷ 4)', Math.floor(r.stats.distance / 4));
+      reward.newBest = r.stats.distance > save.chaseBest;
+      save.chaseBest = Math.max(save.chaseBest, Math.floor(r.stats.distance));
     } else if (play.kind === 'race' && r.place) {
       const def = RACES.find((x) => x.id === play.id)!;
       add(`Prize (${r.place === 1 ? '1st' : r.place === 2 ? '2nd' : r.place === 3 ? '3rd' : `${r.place}th`} place)`, def.rewards[Math.min(r.place, def.rewards.length) - 1]);

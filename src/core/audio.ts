@@ -53,6 +53,10 @@ export class Audio implements Sfx {
 
   coin() { this.tone(988, 0.07, 'square', 0.08); this.tone(1319, 0.14, 'square', 0.08, 0.06); }
   flip(n: number) { [523, 659, 784, 1047, 1319].slice(0, 2 + n).forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.18, i * 0.07)); }
+  boost() { this.tone(180, 0.45, 'sawtooth', 0.11, 0, 900); this.tone(90, 0.5, 'square', 0.06, 0, 260); }
+  perfect() { [1047, 1568].forEach((f, i) => this.tone(f, 0.12, 'triangle', 0.16, i * 0.06)); }
+  power() { [392, 587, 880, 1175].forEach((f, i) => this.tone(f, 0.1, 'square', 0.08, i * 0.05)); }
+  chomp() { this.tone(120, 0.35, 'sawtooth', 0.25, 0, 40); this.crash(); }
   beep() { this.tone(440, 0.18, 'square', 0.12); }
   go() { this.tone(880, 0.35, 'square', 0.12); }
   click() { this.tone(660, 0.05, 'triangle', 0.12); }

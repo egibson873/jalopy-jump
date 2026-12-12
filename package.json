@@ -9,6 +9,8 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "sim": "tsx tools/sim.ts",
+    "rules": "tsx tools/rules.ts",
+    "terrain": "tsx tools/terrain.ts",
     "smoke": "tsx tools/smoke.ts"
   },
   "devDependencies": {

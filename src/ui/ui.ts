@@ -1,15 +1,16 @@
 import type { App, Play, Reward } from '../app';
 import type { RunResult } from '../game/session';
 import { save, persist, upgradesFor, levelUnlocked, resetSave } from '../save';
-import { CARS, carById, MAX_UPGRADE, STAT_NAMES, upgradeCost } from '../data/cars';
+import { POWERUPS, powerById } from '../data/powerups';
+import { CARS, carById, MAX_RATING, MAX_UPGRADE, STAT_NAMES, upgradeCost, upgradeMultiplier } from '../data/cars';
 import { EFFECTS } from '../data/effects';
 import { LEVELS } from '../data/levels';
-import { RACES, placeName } from '../data/races';
+import { RACES, placeName, raceLengthTag } from '../data/races';
 import { CHALLENGES } from '../data/challenges';
 import { THEMES } from '../game/themes';
 import { drawCar } from '../game/carArt';
 
-type ShopTab = 'cars' | 'upgrades' | 'effects';
+type ShopTab = 'cars' | 'upgrades' | 'effects' | 'power-ups';
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const coinPill = () => `<div class="pill"><span class="coin"></span><b>${save.coins.toLocaleString()}</b></div>`;
 const stars = (n: number, of = 3) => `<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(of - n)}</i></span>`;
@@ -46,6 +47,8 @@ export class UI {
       case 'challenges': return this.challenges();
       case 'shop': return this.shop(this.shopTab);
       case 'tab': return this.shop(arg as ShopTab);
+      case 'chase': return app.startChase();
+      case 'buy-power': return this.buyPower(arg);
       case 'endless': return app.startEndless();
       case 'play-level': return app.startLevel(Number(arg));
       case 'play-race': return app.startRace(arg);
@@ -83,7 +86,8 @@ export class UI {
           <button class="big-btn c-blue" data-act="endless"><b>Endless</b><small>Best: ${save.endlessBest.toLocaleString()} m</small></button>
           <button class="big-btn c-red" data-act="races"><b>Race</b><small>Beat the pack</small></button>
           <button class="big-btn c-purple" data-act="challenges"><b>Challenges</b><small>${save.challenges.length} / ${CHALLENGES.length} done</small></button>
-          <button class="big-btn c-gold wide" data-act="shop"><b>Shop</b><small>Cars · Upgrades · Effects</small></button>
+          <button class="big-btn c-orange" data-act="chase"><b>Monster Chase</b><small>Best: ${save.chaseBest.toLocaleString()} m</small></button>
+          <button class="big-btn c-gold" data-act="shop"><b>Shop</b><small>Cars · Upgrades · Effects · Power-ups</small></button>
         </div>
       </div>`, 'screen menu-screen');
   }
@@ -103,31 +107,33 @@ export class UI {
 
   // ---------- level select ----------
   levels() {
-    const tiles = LEVELS.map((l) => {
+    const tiles = LEVELS.map((l, i) => {
+      const world = i % 3 === 0 ? `<section class="world"><h3>${THEMES[l.theme].name}</h3><div class="tile-grid">` : '';
       const rec = save.levels[l.id];
       const open = levelUnlocked(l.id);
       const th = THEMES[l.theme];
-      return `<button class="tile ${open ? '' : 'locked'}" ${open ? `data-act="play-level" data-arg="${l.id}"` : 'disabled'}
+      return `${world}<button class="tile ${open ? '' : 'locked'}" ${open ? `data-act="play-level" data-arg="${l.id}"` : 'disabled'}
         style="--a:${th.sky[0]};--b:${th.top}">
         <span class="tile-num">${open ? l.id : '🔒'}</span>
         <span class="tile-name">${l.name}</span>
         ${stars(rec?.stars ?? 0)}
-      </button>`;
+      </button>${i % 3 === 2 ? '</div></section>' : ''}`;
     }).join('');
     this.show(`${this.header('Levels')}
-      <p class="hint-line">★ finish · ★ grab 70% of coins · ★ land the flip target</p>
-      <div class="tile-grid">${tiles}</div>`);
+      <p class="hint-line">★ finish · ★ grab 70% of coins · ★ land the flip target · Jungle, City and Galaxy open after level 3</p>
+      <div class="worlds">${tiles}</div>`);
   }
 
   // ---------- races ----------
   races() {
+    // A race is open if you placed top 3 in the one before it, or have already raced it or a later one.
     const cards = RACES.map((r, i) => {
-      const open = i === 0 || (save.races[RACES[i - 1].id] ?? 99) <= 3;
+      const open = i === 0 || (save.races[RACES[i - 1].id] ?? 99) <= 3 || RACES.slice(i).some((x) => save.races[x.id]);
       const best = save.races[r.id];
       const th = THEMES[r.theme];
       return `<div class="card ${open ? '' : 'locked'}" style="--a:${th.sky[0]};--b:${th.near}">
         <div class="card-main">
-          <h3>${r.name}</h3>
+          <h3>${r.name} <span class="tag ${raceLengthTag(r.length).toLowerCase()}">${raceLengthTag(r.length)}</span></h3>
           <div class="muted">${th.name} · ${Math.round(r.length / 50)} m · 5 racers</div>
           <div class="prizes">${r.rewards.slice(0, 3).map((c, k) => `<span>${placeName(k + 1)} <span class="coin"></span>${c}</span>`).join('')}</div>
         </div>
@@ -163,12 +169,13 @@ export class UI {
   // ---------- shop ----------
   shop(tab: ShopTab) {
     this.shopTab = tab;
-    const tabs = (['cars', 'upgrades', 'effects'] as ShopTab[])
+    const tabs = (['cars', 'upgrades', 'effects', 'power-ups'] as ShopTab[])
       .map((t) => `<button class="tab ${t === tab ? 'on' : ''}" data-act="tab" data-arg="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('');
     let body = '';
     if (tab === 'cars') body = this.carsTab();
     else if (tab === 'upgrades') body = this.upgradesTab();
-    else body = this.effectsTab();
+    else if (tab === 'effects') body = this.effectsTab();
+    else body = this.powersTab();
     this.show(`${this.header('Shop')}<div class="tabs">${tabs}</div><div class="shop-body">${body}</div>`);
     this.paintPreviews();
   }
@@ -177,7 +184,7 @@ export class UI {
     const c = carById(carId), u = upgradesFor(carId);
     return STAT_NAMES.map(({ key, label }) => {
       const base = c.base[key], up = withUpgrades ? u[key] : 0;
-      return `<div class="stat"><span>${label}</span><div class="bar"><i style="width:${(base / 13) * 100}%"></i><em style="left:${(base / 13) * 100}%;width:${(up / 13) * 100}%"></em></div></div>`;
+      return `<div class="stat"><span>${label}</span><div class="bar"><i style="width:${(base / MAX_RATING) * 100}%"></i><em style="left:${(base / MAX_RATING) * 100}%;width:${(up / MAX_RATING) * 100}%"></em></div></div>`;
     }).join('');
   }
 
@@ -204,7 +211,7 @@ export class UI {
     const rows = STAT_NAMES.map(({ key, label }) => {
       const lvl = u[key];
       const maxed = lvl >= MAX_UPGRADE;
-      const cost = upgradeCost(lvl);
+      const cost = upgradeCost(c, lvl);
       const pips = Array.from({ length: MAX_UPGRADE }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
       return `<div class="up-row">
         <div class="up-label"><b>${label}</b><div class="pips">${pips}</div></div>
@@ -218,6 +225,7 @@ export class UI {
         <h3>${esc(c.name)}</h3>
         ${this.statBars(c.id, true)}
         <p class="muted">Upgrading your current car. Pick another car in the Cars tab to upgrade it.</p>
+        <p class="muted">Upgrade prices for this car: <b>×${upgradeMultiplier(c).toFixed(1)}</b> (fancier cars cost more).</p>
       </div>
       <div class="up-list">${rows}</div>
     </div>`;
@@ -240,13 +248,33 @@ export class UI {
     }).join('')}</div>`;
   }
 
+  private powersTab() {
+    return `<p class="hint-line">Each one works for a single run. Tap its button on the left of the screen while you drive (or press 1-6).</p>
+      <div class="shop-grid">${POWERUPS.map((p) => `<div class="shop-card">
+        <div class="swatch power-swatch" style="background:radial-gradient(circle,#fff6,transparent 70%),${p.color}">${p.icon}</div>
+        <h3>${esc(p.name)} <span class="badge">×${save.powerups[p.id] ?? 0}</span></h3>
+        <p class="muted">${esc(p.desc)}</p>
+        <button class="btn c-gold" data-act="buy-power" data-arg="${p.id}" ${save.coins < p.price ? 'disabled' : ''}><span class="coin"></span>${p.price.toLocaleString()}</button>
+      </div>`).join('')}</div>`;
+  }
+
+  private buyPower(id: string) {
+    const p = powerById(id);
+    if (!p || save.coins < p.price) return;
+    save.coins -= p.price;
+    save.powerups[p.id] = (save.powerups[p.id] ?? 0) + 1;
+    persist();
+    this.app.audio.buy();
+    this.shop('power-ups');
+  }
+
   private paintPreviews() {
     for (const cv of this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-car]')) {
       const ctx = cv.getContext('2d')!;
       ctx.clearRect(0, 0, cv.width, cv.height);
       ctx.save();
-      ctx.translate(cv.width / 2, cv.height * 0.72);
-      ctx.scale(1.55, 1.55);
+      ctx.translate(cv.width / 2, cv.height * 0.8);
+      ctx.scale(1.35, 1.35);
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
       ctx.beginPath(); ctx.ellipse(0, 15, 62, 6, 0, 0, Math.PI * 2); ctx.fill();
       drawCar(ctx, carById(cv.dataset.car!), 0.3);
@@ -268,7 +296,7 @@ export class UI {
   private upgrade(key: 'speed' | 'accel' | 'spin') {
     const u = { ...upgradesFor(save.car) };
     if (u[key] >= MAX_UPGRADE) return;
-    const cost = upgradeCost(u[key]);
+    const cost = upgradeCost(carById(save.car), u[key]);
     if (save.coins < cost) return;
     save.coins -= cost;
     u[key]++;
@@ -318,10 +346,16 @@ export class UI {
         break;
       }
       case 'endless':
-        title = r.outcome === 'fall' ? 'Fell Off!' : 'Wipeout!';
+        title = r.outcome === 'lava' ? 'Lava Bath!' : r.outcome === 'fall' ? 'Fell Off!' : 'Wipeout!';
         color = 'c-red';
         sub = rw.newBest ? `🏆 New best distance: ${Math.floor(s.distance)} m` : `Best: ${save.endlessBest} m`;
         buttons.push('<button class="btn big c-green" data-act="restart">Go again</button>');
+        break;
+      case 'chase':
+        title = r.outcome === 'caught' ? '👹 Chomped!' : r.outcome === 'lava' ? 'Lava Bath!' : r.outcome === 'fall' ? 'Fell Off!' : 'Wipeout!';
+        color = 'c-red';
+        sub = rw.newBest ? `🏆 New best escape: ${Math.floor(s.distance)} m` : `Best: ${save.chaseBest} m`;
+        buttons.push('<button class="btn big c-green" data-act="restart">Run again</button>');
         break;
       case 'race': {
         const place = r.place ?? 5;
@@ -338,13 +372,13 @@ export class UI {
         const ok = r.outcome === 'goal';
         title = ok ? 'Challenge Complete!' : 'Challenge Failed';
         color = ok ? 'c-green' : 'c-red';
-        sub = ok ? def.name : r.failReason ?? (r.outcome === 'fall' ? 'You fell off!' : 'You crashed!');
+        sub = ok ? def.name : r.failReason ?? (r.outcome === 'lava' ? 'You landed in the lava!' : r.outcome === 'caught' ? 'The monster got you!' : r.outcome === 'fall' ? 'You fell off!' : 'You crashed!');
         extra = `<p class="muted">${esc(def.desc)}</p>`;
         buttons.push(`<button class="btn big ${ok ? '' : 'c-green'}" data-act="restart">${ok ? 'Play again' : 'Try again'}</button>`);
         break;
       }
     }
-    const statLine = [`Score <b>${r.score.toLocaleString()}</b>`, `Distance <b>${Math.floor(s.distance)} m</b>`, `Flips <b>${s.flips}</b>`, `Best air <b>${s.maxAir.toFixed(1)} s</b>`]
+    const statLine = [`Score <b>${r.score.toLocaleString()}</b>`, `Distance <b>${Math.floor(s.distance)} m</b>`, `Flips <b>${s.flips}</b>`, `Perfect landings <b>${s.perfects}</b>`, `Best air <b>${s.maxAir.toFixed(1)} s</b>`]
       .map((x) => `<span>${x}</span>`).join('');
     const earn = rw.lines.length
       ? `<div class="earn">${rw.lines.map(([l, n]) => `<div><span>${l}</span><b>+${n}</b></div>`).join('')}<div class="total"><span>Total</span><b><span class="coin"></span>+${rw.coins}</b></div></div>`

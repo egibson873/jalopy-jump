@@ -2,7 +2,7 @@ import type { PhysStats } from '../game/physics';
 
 export interface Ratings { speed: number; accel: number; spin: number }
 
-/** Turn friendly 1..13 ratings into physics numbers. */
+/** Turn friendly 1..15 ratings into physics numbers. */
 export function physStats(r: Ratings): PhysStats {
   const spinMax = 5 + 0.75 * r.spin;
   return {

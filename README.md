@@ -8,14 +8,17 @@ A 2D one-button physics car game built for tablets. It's written in **TypeScript
 - **Hold anywhere on the screen** (or Space / ↑ / → / W / D) to press the gas.
 - **Let go** to slow down.
 - **Hold while in the air** to backflip. Each landed flip gives points and bonus coins.
+- **Land perfectly** (level, all wheels down together) for a nitro boost. Flips give a boost too: more flips, more boost.
+- **Tap a power-up button** on the left (or keys 1-6) to use one you bought.
 - **Land upside down** and you crash: the level restarts.
 
 ## Modes
-- **Levels**: 15 levels across 5 themes. Earn ★ for finishing, ★ for grabbing 70% of the coins, and ★ for hitting the flip target.
-- **Endless**: a random track that keeps going and gets harder until you crash.
-- **Race**: you against 4 computer drivers. Your car is solid; theirs are see-through. Finishing top 3 unlocks the next race.
-- **Challenges**: 10 goals, such as a double flip, coin dodging or a speed run.
-- **Shop**: 6 cars (you start with the Red Jalopy), 3 upgradeable stats per car, and 8 trail effects.
+- **Levels**: 24 levels across 8 themes (Jungle, City and low-gravity Galaxy open after level 3). Volcano gaps are filled with lava. Earn ★ for finishing, ★ for grabbing 70% of the coins, and ★ for hitting the flip target.
+- **Endless**: a random, jump-packed track sized to your car that gets harder until you crash. Pays metres ÷ 4 in coins.
+- **Monster Chase**: outrun a monster that keeps speeding up. Flips and perfect landings stun it.
+- **Race**: 13 races from sprints to epic-length; you against 4 computer drivers. Your car is solid; theirs are see-through. Finishing top 3 unlocks the next race.
+- **Challenges**: 20 goals, such as a double flip, coin dodging or a speed run.
+- **Shop**: 14 cars (you start with the Red Jalopy), 3 upgradeable stats per car (better cars cost more to upgrade), 15 trail effects, and 6 one-use power-ups.
 
 Progress is saved on the device (localStorage).
 
@@ -26,6 +29,8 @@ npm run dev        # open the printed "Network" URL on a tablet on the same Wi-F
 npm run build      # production build in dist/
 npm run sim        # headless check: every track is beatable by the starter car and a maxed car
 npm run smoke      # headless run of every game mode
+npm run rules      # checks lava, power-up, boost and pricing rules
+npm run terrain    # stress test: which terrain causes wipeouts on random tracks
 ```
 
 ## Putting it on a tablet
@@ -40,8 +45,9 @@ npm run smoke      # headless run of every game mode
 | `src/game/track.ts`, `generator.ts` | Track geometry with gaps; seeded level, race and endless generation |
 | `src/game/ai.ts` | Computer driver (also used for the menu demo) |
 | `src/game/session.ts` | Rules for each mode: scoring, coins, crashes/respawns, finish, challenge goals |
+| `src/game/scenery.ts` | Jungle, city and galaxy backdrops, lava pools, the chase monster |
 | `src/game/render.ts`, `carArt.ts`, `fx.ts` | Drawing: parallax themes, cars, trails, popups |
-| `src/data/*` | Cars, effects, levels, races, challenges — tweak the game here |
+| `src/data/*` | Cars, effects, power-ups, levels, races, challenges — tweak the game here |
 | `src/ui/*`, `src/app.ts` | Menus, shop, HUD, results, rewards |
 
 ## Not done yet

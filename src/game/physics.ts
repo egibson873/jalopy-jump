@@ -13,6 +13,10 @@ export const ROOF = { x: -2, y: -34 };
 export const AIR_DAMP = 2.5; // how fast air spin dies away when you let go
 const COAST_DECEL = 280; // slowing down when off the gas
 const ITER = 6;
+/** Nothing on wheels goes faster than this, boosted or not. Tracks are built so this speed is still safe. */
+export const HARD_V = 1450;
+const PERFECT_ANGLE = 0.24; // how parallel to the ground (radians) a landing must be to count as perfect
+const PERFECT_MIN_AIR = 0.4; // little hops don't count
 const TAU = Math.PI * 2;
 
 export interface PhysStats { topSpeed: number; accel: number; spinMax: number; spinAccel: number }
@@ -20,7 +24,7 @@ export interface PhysStats { topSpeed: number; accel: number; spinMax: number; s
 interface P { x: number; y: number; vx: number; vy: number; ox: number; oy: number; w: number; r: number }
 
 export interface Landing { air: number; rot: number; flips: number; bad: boolean }
-export interface StepEvents { landed?: Landing; crashed?: boolean; tookOff?: boolean }
+export interface StepEvents { landed?: Landing; crashed?: boolean; tookOff?: boolean; perfect?: boolean }
 
 export class CarBody {
   ps: P[] = [];
@@ -36,6 +40,15 @@ export class CarBody {
   crashed = false;
   wheelSpin = 0;
   private landT = 0;
+  private perfT = 0;
+  /** Seconds of nitro left, and how strong it is (0.2 = 20% more top speed). */
+  boostT = 0;
+  boostPow = 0;
+  /** Super Nitro power-up makes every boost last longer. */
+  boostScale = 1;
+  private kick = 0;
+  /** Gyro power-up: ground angle to level out to while off the gas in the air. */
+  assist: number | null = null;
 
   constructor(x: number, y: number, ang = 0) {
     this.reset(x, y, ang);
@@ -57,6 +70,14 @@ export class CarBody {
     this.angle = ang; this.raw = ang;
     this.airTime = 0; this.airRot = 0; this.airborne = false; this.crashed = false;
     this.contact = [false, false]; this.since = [1, 1]; this.landT = 0;
+    this.perfT = 0; this.boostT = 0; this.boostPow = 0; this.kick = 0; this.assist = null;
+  }
+
+  /** Fire the nitro. Boosts earned while one is still burning add together. */
+  addBoost(time: number, pow: number) {
+    this.boostPow = Math.min(0.6, (this.boostT > 0 ? this.boostPow : 0) + pow);
+    this.boostT = Math.min(5, this.boostT + time * this.boostScale);
+    this.kick = Math.max(this.kick, 450 * pow);
   }
 
   get cx() { return (this.ps[0].x + this.ps[1].x + this.ps[2].x) / 3; }
@@ -89,7 +110,9 @@ export class CarBody {
   step(dt: number, gas: boolean, st: PhysStats, track: Track): StepEvents {
     const ev: StepEvents = {};
     const ps = this.ps;
-    for (const p of ps) p.vy += G * dt;
+    for (const p of ps) p.vy += track.gravity * dt;
+    const boosting = this.boostT > 0;
+    if (boosting) this.boostT -= this.grounded ? dt : dt * 0.35;
 
     if (this.grounded) {
       // Drive along the ground tangent.
@@ -99,13 +122,16 @@ export class CarBody {
       tx /= tl; ty /= tl;
       const vt = this.vx * tx + this.vy * ty;
       let dv = 0;
+      const top = boosting ? Math.max(st.topSpeed, Math.min(HARD_V, st.topSpeed * (1 + this.boostPow))) : st.topSpeed;
+      const accel = boosting ? st.accel * (1.4 + this.boostPow) : st.accel;
+      if (this.kick > 0) { dv = Math.max(0, Math.min(this.kick, top - vt)); this.kick = 0; }
       if (gas) {
-        if (vt < st.topSpeed) dv = Math.min(st.accel * dt, st.topSpeed - vt);
+        if (vt + dv < top) dv += Math.min(accel * dt, top - vt - dv);
       } else {
         const dec = COAST_DECEL * dt;
-        dv = vt > 0 ? -Math.min(dec, vt) : Math.min(dec, -vt);
+        dv += vt > 0 ? -Math.min(dec, vt) : Math.min(dec, -vt);
       }
-      const cap = st.topSpeed * 1.3;
+      const cap = Math.min(HARD_V, top * 1.2);
       if (vt > cap) dv -= (vt - cap) * 2 * dt;
       for (const p of ps) { p.vx += tx * dv; p.vy += ty * dv; }
     } else {
@@ -114,7 +140,10 @@ export class CarBody {
       let w2 = w;
       // Spin control only kicks in after a moment of real air, so tiny hops over bumps don't flip you.
       if (gas && this.airTime > 0.1) { if (w > -st.spinMax) w2 = Math.max(w - st.spinAccel * dt, -st.spinMax); }
-      else w2 = w * Math.exp(-AIR_DAMP * dt);
+      else if (this.assist !== null && this.airTime > 0.1) {
+        const want = Math.max(-9, Math.min(9, wrap(this.assist - this.raw) * 7));
+        w2 = w + (want - w) * Math.min(1, dt * 12);
+      } else w2 = w * Math.exp(-AIR_DAMP * dt);
       const dw = w2 - w;
       if (dw !== 0) {
         const c = this.com();
@@ -186,9 +215,21 @@ export class CarBody {
         const dot = ux * this.gn[gi].x + uy * this.gn[gi].y;
         const bad = dot < -0.1; // more than ~95° off: you landed on your roof or side
         ev.landed = { air: this.airTime, rot: this.airRot, flips, bad };
+        if (!bad && !this.crashed) {
+          if (flips > 0) this.addBoost(0.9 + 0.6 * flips, 0.12 + 0.08 * flips);
+          const ground = Math.atan2(this.gn[gi].x, -this.gn[gi].y);
+          if (this.airTime > PERFECT_MIN_AIR && Math.abs(wrap(r - ground)) < PERFECT_ANGLE) this.perfT = 0.15;
+        }
         if (bad && !this.crashed) { this.crashed = true; ev.crashed = true; }
       }
       this.airborne = false; this.airTime = 0; this.airRot = 0;
+    }
+
+    // Perfect landing: level with the ground and every wheel down at (almost) the same moment.
+    if (this.perfT > 0) {
+      this.perfT -= dt;
+      if (this.crashed) this.perfT = 0;
+      else if (this.since[0] < 0.03 && this.since[1] < 0.03) { this.perfT = 0; ev.perfect = true; this.addBoost(1.2, 0.18); }
     }
 
     const hx = Math.cos(r), hy = Math.sin(r);
@@ -198,6 +239,8 @@ export class CarBody {
     return ev;
   }
 }
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Push a particle out of the track. Returns the summed push direction, or null if no contact. */
 function collide(p: P, track: Track): { x: number; y: number } | null {

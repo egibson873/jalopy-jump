@@ -3,6 +3,7 @@ import type { Racer } from './racer';
 import type { Piece, Track } from './track';
 import { THEMES, Theme } from './themes';
 import { drawCar } from './carArt';
+import { drawBackdrop, drawLaneDashes, drawLava, drawMonster, drawProps, drawWindows } from './scenery';
 import { hash01 } from '../core/rng';
 
 const RAINBOW = ['#ff595e', '#ff924c', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93'];
@@ -45,7 +46,9 @@ export class Renderer {
     const x0 = cam.x - w / 2 / scale, x1 = cam.x + w / 2 / scale;
     const y0 = cam.y - h / 2 / scale, y1 = cam.y + h / 2 / scale;
 
+    if (s.track.theme === 'lava') drawLava(ctx, s.track, x0, x1, y1, this.time);
     this.drawTrack(s.track, th, x0, x1, y1);
+    drawProps(ctx, s.track, th, x0, x1, this.time);
     this.drawSigns(s.track, x0, x1);
     this.drawFinish(s.track, x0, x1);
     this.drawCoins(s.track, x0, x1, y0, y1);
@@ -54,6 +57,8 @@ export class Renderer {
     for (const rc of s.racers) if (!rc.isPlayer) this.drawRacer(rc, 0.42, true);
     this.drawRacer(s.player, 1, false);
     ctx.globalAlpha = 1;
+    if (s.powers.has('shield') && s.player.respawn <= 0) this.drawShield(s.player);
+    if (s.monster) drawMonster(ctx, s.monster, this.time);
     for (const p of s.fx.parts) if (p.kind !== 'puff') this.drawPart(p);
     this.drawPopups(s);
 
@@ -78,10 +83,12 @@ export class Renderer {
         ctx.fillStyle = `rgba(255,255,255,${0.35 + tw * 0.6})`;
         ctx.fillRect((x + w * 1.5) % (w * 1.5), y, 2, 2);
       }
-      ctx.fillStyle = '#f5f3ce';
-      ctx.beginPath(); ctx.arc(w * 0.8, h * 0.18, 34, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = th.sky[0];
-      ctx.beginPath(); ctx.arc(w * 0.8 + 14, h * 0.18 - 8, 30, 0, Math.PI * 2); ctx.fill();
+      if (!th.scene) {
+        ctx.fillStyle = '#f5f3ce';
+        ctx.beginPath(); ctx.arc(w * 0.8, h * 0.18, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = th.sky[0];
+        ctx.beginPath(); ctx.arc(w * 0.8 + 14, h * 0.18 - 8, 30, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (th.glow) {
       for (let i = 0; i < 26; i++) {
         const x = ((hash01(i * 5) * w * 1.3 - camX * 0.08 - this.time * 20) % w + w) % w;
@@ -89,7 +96,7 @@ export class Renderer {
         ctx.fillStyle = `rgba(255,${120 + Math.floor(hash01(i * 9) * 100)},40,0.8)`;
         ctx.fillRect(x, y, 3, 3);
       }
-    } else {
+    } else if (!th.scene) {
       ctx.fillStyle = 'rgba(255,255,220,0.85)';
       ctx.beginPath(); ctx.arc(w * 0.82, h * 0.16, 40, 0, Math.PI * 2); ctx.fill();
     }
@@ -109,6 +116,7 @@ export class Renderer {
       }
     }
 
+    if (th.scene) { drawBackdrop(ctx, th, camX, w, h, this.time); return; }
     this.ridge(th.far, camX * 0.12, h * 0.5, h * 0.16, 0.0035, w, h, 1);
     this.ridge(th.near, camX * 0.3, h * 0.66, h * 0.12, 0.006, w, h, 2);
   }
@@ -160,7 +168,8 @@ export class Renderer {
       ctx.fillStyle = th.rock;
       const startK = Math.floor(Math.max(pts[i0].x, x0) / 90);
       const endK = Math.ceil(Math.min(pts[i1].x, x1) / 90);
-      for (let k = startK; k <= endK; k++) {
+      if (th.scene === 'city') drawWindows(ctx, track, Math.max(pts[i0].x, x0 - 60), Math.min(pts[i1].x, x1 + 60), y1 + 20);
+      else for (let k = startK; k <= endK; k++) {
         const px = k * 90 + hash01(k) * 60;
         const sy = track.surfaceY(px);
         if (sy === null) continue;
@@ -173,6 +182,7 @@ export class Renderer {
       ctx.strokeStyle = th.top;
       ctx.lineWidth = 28;
       ctx.stroke();
+      if (th.scene === 'city') drawLaneDashes(ctx, track, Math.max(pts[i0].x, x0), Math.min(pts[i1].x, x1));
       ctx.restore();
 
       // crisp edge line on top
@@ -252,6 +262,26 @@ export class Renderer {
     }
   }
 
+  private drawShield(rc: Racer) {
+    const ctx = this.ctx, b = rc.body, r = 74 + Math.sin(this.time * 5) * 3;
+    const g = ctx.createRadialGradient(b.cx, b.cy, r * 0.5, b.cx, b.cy, r);
+    g.addColorStop(0, 'rgba(155,93,229,0)'); g.addColorStop(1, 'rgba(155,93,229,0.45)');
+    ctx.fillStyle = g; ctx.strokeStyle = 'rgba(224,200,255,0.9)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  /** Big flickering nitro flame out of the back of the car (drawn in the car's own frame). */
+  private drawNitro(rc: Racer) {
+    const ctx = this.ctx, fade = Math.min(1, rc.body.boostT / 0.3);
+    const len = (55 + rc.body.boostPow * 110 + Math.random() * 26) * fade;
+    for (const [k, half, col] of [[1, 15, '#ff5400'], [0.72, 10, '#ffbe0b'], [0.42, 6, '#e0fbfc']] as const) {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(-52, -14 - half);
+      ctx.quadraticCurveTo(-60 - len * k * 0.5, -14 - half, -56 - len * k, -14);
+      ctx.quadraticCurveTo(-60 - len * k * 0.5, -14 + half, -52, -14 + half); ctx.fill();
+    }
+  }
+
   // ---------- cars & effects ----------
   private drawRacer(rc: Racer, alpha: number, label: boolean) {
     if (rc.respawn > 0) return;
@@ -279,10 +309,31 @@ export class Renderer {
       ctx.shadowBlur = 20;
       ctx.stroke();
     }
+    if (rc.effect.kind === 'lightning' && rc.trail.length > 4) {
+      const last = rc.trail.length - 1;
+      for (const [col, width, spread] of [['#8338ec', 8, 34], ['#ffe600', 4, 26], ['#ffffff', 2, 16]] as const) {
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.beginPath();
+        rc.trail.forEach((p, k) => { if (k % 3 === 0 || k === last) ctx.lineTo(p.x, p.y + (k === last ? 0 : (Math.random() - 0.5) * spread)); });
+        ctx.strokeStyle = col; ctx.lineWidth = width; ctx.stroke();
+      }
+    }
+    if (rc.effect.kind === 'galaxy' && rc.trail.length > 2) {
+      ctx.lineCap = 'round';
+      const n = rc.trail.length;
+      for (let k = 1; k < n; k++) {
+        const a = rc.trail[k - 1], c = rc.trail[k], u = k / n;
+        ctx.globalAlpha = alpha * u * 0.45;
+        ctx.strokeStyle = `hsl(${270 + Math.sin(k * 0.25 + this.time * 3) * 50},85%,62%)`;
+        ctx.lineWidth = 8 + u * 34;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+      }
+    }
     ctx.globalAlpha = alpha;
     ctx.save();
     ctx.translate(b.axleX, b.axleY);
     ctx.rotate(b.rawAngle);
+    if (b.boostT > 0) this.drawNitro(rc);
     if (rc.effect.kind === 'neon') { ctx.shadowColor = '#9b5de5'; ctx.shadowBlur = 28; }
     else ctx.shadowBlur = 0;
     drawCar(ctx, rc.look, b.wheelSpin, rc.gas);
@@ -321,6 +372,33 @@ export class Renderer {
         break;
       case 'confetti':
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); ctx.restore();
+        break;
+      case 'heart':
+        ctx.beginPath(); ctx.moveTo(p.x, p.y + p.size);
+        ctx.bezierCurveTo(p.x - p.size * 1.6, p.y - p.size * 0.1, p.x - p.size * 0.8, p.y - p.size * 1.2, p.x, p.y - p.size * 0.35);
+        ctx.bezierCurveTo(p.x + p.size * 0.8, p.y - p.size * 1.2, p.x + p.size * 1.6, p.y - p.size * 0.1, p.x, p.y + p.size);
+        ctx.fill();
+        break;
+      case 'flake':
+        ctx.strokeStyle = p.color; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 3; i++) {
+          const q = p.life + (i * Math.PI) / 3, cx = Math.cos(q) * p.size, cy = Math.sin(q) * p.size;
+          ctx.moveTo(p.x - cx, p.y - cy); ctx.lineTo(p.x + cx, p.y + cy);
+        }
+        ctx.stroke();
+        break;
+      case 'note':
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.size * 0.42, p.size * 0.32, -0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(p.x + p.size * 0.28, p.y - p.size * 1.3, 2.5, p.size * 1.3);
+        ctx.fillRect(p.x + p.size * 0.28, p.y - p.size * 1.3, p.size * 0.55, 4);
+        break;
+      case 'bill':
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.sin(p.rot) * 0.7);
+        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+        ctx.strokeStyle = '#1b4332'; ctx.lineWidth = 1.5; ctx.strokeRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+        ctx.fillStyle = '#d8f3dc'; ctx.beginPath(); ctx.arc(0, 0, p.size * 0.15, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
         break;
       default:
         ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);

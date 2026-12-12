@@ -1,5 +1,7 @@
 import { CARS, carById } from './data/cars';
 import type { Ratings } from './data/stats';
+import type { PowerId } from './data/powerups';
+import { EARLY_WORLD_FROM } from './data/levels';
 
 const KEY = 'jalopy-jump-save-v1';
 
@@ -16,6 +18,8 @@ export interface SaveData {
   challenges: string[];
   endlessBest: number;
   endlessBestScore: number;
+  chaseBest: number;
+  powerups: Partial<Record<PowerId, number>>;
   sound: boolean;
   totalFlips: number;
 }
@@ -32,6 +36,8 @@ const defaults = (): SaveData => ({
   challenges: [],
   endlessBest: 0,
   endlessBestScore: 0,
+  chaseBest: 0,
+  powerups: {},
   sound: true,
   totalFlips: 0,
 });
@@ -65,7 +71,8 @@ export function addCoins(n: number) {
 }
 
 export function levelUnlocked(id: number) {
-  return id === 1 || !!save.levels[id - 1];
+  const firstOfNewWorld = id >= EARLY_WORLD_FROM && (id - 1) % 3 === 0;
+  return id === 1 || !!save.levels[id] || !!save.levels[id - 1] || (firstOfNewWorld && !!save.levels[3]);
 }
 
 export function ownedCars() { return CARS.filter((c) => save.cars.includes(c.id)); }
